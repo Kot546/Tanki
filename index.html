@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Танки</title>
+
+    <style>
+        body {
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #adad56;
+        }
+        canvas {
+            border: 4px solid #ef0e0e;
+            background-color: #fffefe;
+        }
+
+        /* Кнопка Донат */
+        #donateBtn {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: gold;
+            padding: 12px 22px;
+            font-size: 20px;
+            border: 3px solid black;
+            border-radius: 10px;
+            cursor: pointer;
+            z-index: 1000;
+        }
+
+        /* Окно доната */
+        #donateMenu {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 320px;
+            background: #ffffff;
+            border: 4px solid #333;
+            border-radius: 12px;
+            padding: 20px;
+            display: none;
+            z-index: 1001;
+            text-align: center;
+        }
+
+        .skinOption {
+            margin: 15px 0;
+            padding: 15px;
+            border: 2px solid #666;
+            border-radius: 10px;
+            background: #f0f0f0;
+        }
+
+        .skinBuy {
+            margin-top: 10px;
+            padding: 10px 18px;
+            font-size: 18px;
+            border-radius: 8px;
+            border: 2px solid black;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="gameCanvas" width="800" height="600"></canvas>
+
+<!-- Кнопка открыть меню доната -->
+<button id="donateBtn" onclick="openDonate()">Донат</button>
+
+<!-- Окно доната -->
+<div id="donateMenu">
+    <h2>Купить скин танка</h2>
+
+    <div class="skinOption">
+        <span>Синий танк</span>
+        <a href="https://www.tinkoff.ru/rm/r_WuTYZLOuQV.alJbVaFeAm/NPVsO47113" target="_blank">
+            <button class="skinBuy" onclick="buySkin('blue')">50 ₽</button>
+        </a>
+    </div>
+
+    <div class="skinOption">
+        <span>Золотой танк</span>
+        <a href="https://www.tinkoff.ru/rm/r_WuTYZLOuQV.alJbVaFeAm/NPVsO47113" target="_blank">
+            <button class="skinBuy" onclick="buySkin('gold')">99 ₽</button>
+        </a>
+    </div>
+
+    <div class="skinOption">
+        <span>Радуга</span>
+        <a href="https://www.tinkoff.ru/rm/r_WuTYZLOuQV.alJbVaFeAm/NPVsO47113" target="_blank">
+            <button class="skinBuy" onclick="buySkin('rainbow')">150 ₽</button>
+        </a>
+    </div>
+
+    <button class="skinBuy" onclick="closeDonate()">Закрыть</button>
+</div>
+
+<script>
+    // === Контекст ===
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    // === Игрок ===
+    const player = {
+        x: 400,
+        y: 500,
+        width: 60,
+        height: 60,
+        speed: 5,
+        dx: 0,
+        dy: 0
+    };
+
+    // === Пули ===
+    const bullets = [];
+    const bulletSpeed = 5;
+
+    // === Враги ===
+    const enemyTank = {
+        x: 400,
+        y: 100,
+        width: 50,
+        height: 50,
+        lives: 3,
+        alive: true
+    };
+
+    const enemyTank2 = {
+        x: 200,
+        y: 150,
+        width: 50,
+        height: 50,
+        lives: 3,
+        alive: true
+    };
+
+    // Взрывы
+    let explosion = null;
+    let explosion2 = null;
+
+    // === Загрузка картинок ===
+    const images = {};
+    const imageSources = {
+        tank: "Dryshuna.jpg",
+        bullet: "пуля.png",
+        explosion: "БАХ.png",
+        enemy: "vrajina.jpg"
+    };
+
+    let loadedImages = 0;
+    const totalImages = Object.keys(imageSources).length;
+
+    Object.keys(imageSources).forEach(key => {
+        images[key] = new Image();
+        images[key].onload = () => {
+            loadedImages++;
+            if (loadedImages === totalImages) init();
+        };
+        images[key].src = imageSources[key];
+    });
+
+    // === Управление ===
+    const keys = {
+        ArrowRight: false,
+        ArrowLeft: false,
+        ArrowUp: false,
+        ArrowDown: false
+    };
+
+    document.addEventListener("keydown", e => {
+        if (keys.hasOwnProperty(e.key)) keys[e.key] = true;
+    });
+
+    document.addEventListener("keyup", e => {
+        if (keys.hasOwnProperty(e.key)) keys[e.key] = false;
+    });
+
+    // === Стрельба ===
+    canvas.addEventListener("click", e => {
+        const rect = canvas.getBoundingClientRect();
+        const tx = e.clientX - rect.left;
+        const ty = e.clientY - rect.top;
+        shootBullet(tx, ty);
+    });
+
+    function shootBullet(targetX, targetY) {
+        const startX = player.x + player.width / 2;
+        const startY = player.y;
+        const angle = Math.atan2(targetY - startY, targetX - startX);
+
+        bullets.push({
+            x: startX,
+            y: startY,
+            width: 10,
+            height: 10,
+            dx: Math.cos(angle) * bulletSpeed,
+            dy: Math.sin(angle) * bulletSpeed
+        });
+    }
+
+    // === Обновление пуль ===
+    function updateBullets() {
+        for (let i = bullets.length - 1; i >= 0; i--) {
+            bullets[i].x += bullets[i].dx;
+            bullets[i].y += bullets[i].dy;
+
+            if (bullets[i].x < 0 || bullets[i].x > canvas.width ||
+                bullets[i].y < 0 || bullets[i].y > canvas.height) {
+                bullets.splice(i, 1);
+            }
+        }
+    }
+
+    // === Проверка попаданий ===
+    function checkCollisions() {
+        checkHit(enemyTank, 1);
+        checkHit(enemyTank2, 2);
+    }
+
+    function checkHit(enemy, number) {
+        if (!enemy.alive) return;
+
+        for (let i = bullets.length - 1; i >= 0; i--) {
+            const b = bullets[i];
+
+            if (
+                b.x < enemy.x + enemy.width &&
+                b.x + b.width > enemy.x &&
+                b.y < enemy.y + enemy.height &&
+                b.y + b.height > enemy.y
+            ) {
+                enemy.lives--;
+                bullets.splice(i, 1);
+
+                if (enemy.lives <= 0) {
+                    enemy.alive = false;
+                    if (number === 1) {
+                        explosion = { x: enemy.x, y: enemy.y, size: 50, duration: 30 };
+                    }
+                    if (number === 2) {
+                        explosion2 = { x: enemy.x, y: enemy.y, size: 50, duration: 30 };
+                    }
+                }
+            }
+        }
+    }
+
+    // === Движение игрока ===
+    function updatePlayer() {
+        player.dx = 0;
+        player.dy = 0;
+
+        if (keys.ArrowRight) player.dx = player.speed;
+        if (keys.ArrowLeft) player.dx = -player.speed;
+        if (keys.ArrowUp) player.dy = -player.speed;
+        if (keys.ArrowDown) player.dy = player.speed;
+
+        player.x += player.dx;
+        player.y += player.dy;
+
+        player.x = Math.max(0, Math.min(player.x, canvas.width - player.width));
+        player.y = Math.max(0, Math.min(player.y, canvas.height - player.height));
+    }
+
+    // === Рисование ===
+    function drawTank() {
+        ctx.drawImage(images.tank, player.x, player.y, player.width, player.height);
+    }
+
+    function drawBullets() {
+        bullets.forEach(b => {
+            ctx.drawImage(images.bullet, b.x, b.y, b.width, b.height);
+        });
+    }
+
+    function drawEnemy(enemy) {
+        if (enemy.alive) {
+            ctx.drawImage(images.enemy, enemy.x, enemy.y, enemy.width, enemy.height);
+        }
+    }
+
+    function drawLives(enemy) {
+        if (enemy.alive) {
+            ctx.font = "20px Arial";
+            ctx.fillStyle = "red";
+            ctx.fillText("Жизни: " + enemy.lives, enemy.x, enemy.y - 10);
+        }
+    }
+
+    function drawExplosions() {
+        if (explosion) {
+            ctx.drawImage(images.explosion, explosion.x, explosion.y, explosion.size, explosion.size);
+            explosion.duration--;
+            if (explosion.duration <= 0) explosion = null;
+        }
+        if (explosion2) {
+            ctx.drawImage(images.explosion, explosion2.x, explosion2.y, explosion2.size, explosion2.size);
+            explosion2.duration--;
+            if (explosion2.duration <= 0) explosion2 = null;
+        }
+    }
+
+    // === Игровой цикл ===
+    function gameLoop() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        updatePlayer();
+        updateBullets();
+        checkCollisions();
+
+        drawTank();
+        drawBullets();
+        drawEnemy(enemyTank);
+        drawEnemy(enemyTank2);
+        drawLives(enemyTank);
+        drawLives(enemyTank2);
+        drawExplosions();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    function init() {
+        gameLoop();
+    }
+
+    // === Донат ===
+    function openDonate() {
+        document.getElementById("donateMenu").style.display = "block";
+    }
+
+    function closeDonate() {
+        document.getElementById("donateMenu").style.display = "none";
+    }
+
+    function buySkin(skinName) {
+        alert("После оплаты скин будет добавлен вручную: " + skinName);
+    }
+</script>
+<div id="joysticks">
+    <div id="moveJoystick" class="joystick">
+        <div class="joystick-thumb"></div>
+    </div>
+    <div id="shootJoystick" class="joystick">
+        <div class="joystick-thumb"></div>
+    </div>
+</div>
+</body>
+</html>
